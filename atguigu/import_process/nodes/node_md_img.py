@@ -1,20 +1,20 @@
 # atguigu/import_process/nodes/node_md_img.py
 import base64
-import json
 import os
 import re
 import time
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 from langchain.chat_models import init_chat_model
-from openai import api_key
+from minio.deleteobjects import DeleteObject
 
-from atguigu.config.config import LLMConfig
+from atguigu.config.config import LLMConfig, MinioConfig
 from atguigu.import_process.base import NodeBase
 from atguigu.import_process.state import ImportGraphState
-from atguigu.tool.json_format import json_format
 from atguigu.tool.logger import logger
+from atguigu.tool.minio_utils import get_minio_client
 
 
 class NodeMDImg(NodeBase):
@@ -28,33 +28,92 @@ class NodeMDImg(NodeBase):
         # 第一大步：获取md内容
         md_content, md_path_obj = self.get_md_content(state)
 
-        #获取到本地图片，之后才能根据本地图片的名字，通过正则从内容当中找到图片链接的位置
+        # 获取到本地图片，之后才能根据本地图片的名字，通过正则从内容当中找到图片链接的位置
         image_dir_obj = md_path_obj.parent / "images"
         # print(str(image_dir_obj))
         if not image_dir_obj.exists():
             logger.warning("md文件没有图片引用")
-            return {
-                "md_content": md_content
-            }
+            return {"md_content": md_content}
 
-        image_name_list = os.listdir(image_dir_obj) #列出一个目录当中所有的文件名字，包括目录。存入列表
+        image_name_list = os.listdir(
+            image_dir_obj
+        )  # 列出一个目录当中所有的文件名字，包括目录。存入列表
         if not image_name_list:
             logger.warning("md文件没有图片引用")
-            return {
-                "md_content": md_content
-            }
+            return {"md_content": md_content}
 
         # 第二大步：获取图片上下文暂存
-        image_with_context_list = self.get_image_with_content_list(image_dir_obj, image_name_list, md_content)
+        image_with_context_list = self.get_image_with_content_list(
+            image_dir_obj, image_name_list, md_content
+        )
 
         # 第三大步：获取图片摘要暂存
-        image_with_summary_list = self.get_image_with_summary_list(image_with_context_list)
+        image_with_summary_list = self.get_image_with_summary_list(
+            image_with_context_list
+        )
 
-        #todo 明天继续获取url
+        # 第四大步： 上传图片到minio 记得要幂等删除
+        image_with_summary_url_list = self.upload_image(
+            image_with_summary_list, md_path_obj
+        )
+        # 第五大步： 替换原本内容的图片，得到最新内容保存到新的md文件
+        md_content, new_md_path = self.replace_md_content(
+            image_with_summary_url_list, md_content, md_path_obj
+        )
+        return {
+            "md_content": md_content,
+            "md_path": new_md_path,
+        }
 
-        logger.info(json_format(image_with_summary_list))
+    def replace_md_content(self, image_with_summary_url_list, md_content, md_path_obj):
+        for image_with_summary_url in image_with_summary_url_list:
+            pattern = re.compile(
+                r"!\[.*?\]\(.*?"
+                + re.escape(image_with_summary_url["image_name"])
+                + r"\)"
+            )
 
+            md_content = pattern.sub(
+                lambda _: (
+                    f"![{image_with_summary_url.get('summary')}]({image_with_summary_url['url']})"
+                ),
+                md_content,
+            )
+        new_md_path = f"{md_path_obj.parent / md_path_obj.stem}_new.md"
+        with open(new_md_path, "w", encoding="utf-8") as f:
+            f.write(md_content)
+        return md_content, new_md_path
 
+    def upload_image(self, image_with_summary_list, md_path_obj):
+        upload_dir = f"{MinioConfig.minio_img_dir}/{datetime.now().strftime('%Y%m%d')}/{md_path_obj.stem}"
+        bucket_name = MinioConfig.minio_bucket_name
+        minio_client = get_minio_client()
+        old_image_generator = minio_client.list_objects(
+            bucket_name=bucket_name,
+            prefix=upload_dir,  # 拿目录的路径作为前缀,不带桶和文件
+            recursive=True,  # 递归
+        )
+        delete_object_list = [
+            DeleteObject(old_image.object_name) for old_image in old_image_generator
+        ]
+        errors = minio_client.remove_objects(
+            bucket_name=bucket_name,
+            delete_object_list=delete_object_list,
+        )
+        for error in errors:
+            logger.warning("删除图片有误", error)
+        image_with_summary_url_list = []
+        for image_with_summary in image_with_summary_list:
+            minio_client.fput_object(
+                bucket_name=bucket_name,
+                object_name=upload_dir + "/" + image_with_summary.get("image_name"),
+                file_path=image_with_summary.get("image_path"),
+            )
+
+            url = f"http://{MinioConfig.minio_endpoint}/{bucket_name}/{upload_dir}/{image_with_summary.get('image_name')}"
+
+            image_with_summary_url_list.append({**image_with_summary, "url": url})
+        return image_with_summary_url_list
 
     def get_image_with_summary_list(self, image_with_context_list):
         # 定义双端队列
@@ -65,7 +124,7 @@ class NodeMDImg(NodeBase):
             model_provider="openai",
             api_key=LLMConfig.openai_api_key,
             base_url=LLMConfig.openai_api_base,
-            temperature=LLMConfig.llm_default_temperature
+            temperature=LLMConfig.llm_default_temperature,
         )
 
         image_with_summary_list = []
@@ -114,31 +173,39 @@ class NodeMDImg(NodeBase):
                                 "url": f"data:image/jpeg;base64,{base64_data}"
                             },
                         },
-                        {"type": "text", "text":
-                            f"""这是一张图片，图片上文部分为"{image_with_context.get("pre_text")}"，
+                        {
+                            "type": "text",
+                            "text": f"""这是一张图片，图片上文部分为"{image_with_context.get("pre_text")}"，
                             下文部分为"{image_with_context.get("post_text")}"，
-                            请用中文简要总结这张图片的摘要,字数在50字以内。"""},
+                            请用中文简要总结这张图片的摘要,字数在50字以内。""",
+                        },
                     ],
                 },
             ]
 
             res = llm.invoke(input=messages)
 
-            image_with_summary_list.append({
-                "image_name": image_with_context.get("image_name"),
-                "image_path": image_with_context.get("image_path"),
-                "summary": res.content
-            })
+            image_with_summary_list.append(
+                {
+                    "image_name": image_with_context.get("image_name"),
+                    "image_path": image_with_context.get("image_path"),
+                    "summary": res.content,
+                }
+            )
 
         return image_with_summary_list
 
-    def get_image_with_content_list(self, image_dir_obj, image_name_list: list[str] | list[bytes], md_content: Path):
+    def get_image_with_content_list(
+        self, image_dir_obj, image_name_list: list[str] | list[bytes], md_content: Path
+    ):
         # 到此为止代表images文件夹当中有东西
         # 遍历图片名字列表，一个一个去判断1、是不是图片，如果不是就continue 如果是就去内容当中找位置
         IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
         image_with_context_list = []
         for image_name in image_name_list:
-            image_name_obj = Path(image_name)  # path对象只有图片名字，没有前面的images文件夹
+            image_name_obj = Path(
+                image_name
+            )  # path对象只有图片名字，没有前面的images文件夹
             suffix = image_name_obj.suffix
             if suffix.lower() not in IMAGE_EXTENSIONS:
                 # 不是图片
@@ -159,7 +226,9 @@ class NodeMDImg(NodeBase):
             # pattern.search(md_content)
             # 同样的正则，后面要用到很多次，此时选择第二种，如果只用到一次，那么此时二者都行
 
-            match = pattern.search(md_content)  # 从内容当中找符合正则的内容，找到第一个就返回，返回一个对象，找不到返回None
+            match = pattern.search(
+                md_content
+            )  # 从内容当中找符合正则的内容，找到第一个就返回，返回一个对象，找不到返回None
             # print(match)
             if match is None:
                 logger.warning(f"这张图片{image_name}没有被内容引用")
@@ -168,19 +237,21 @@ class NodeMDImg(NodeBase):
             # 获取图片的位置
             start, end = match.span()
             # 获取这张图片的上文和下文
-            pre_text = md_content[max(start - 200, 0):start]
-            post_text = md_content[end:min(end + 200, len(md_content))]
+            pre_text = md_content[max(start - 200, 0) : start]
+            post_text = md_content[end : min(end + 200, len(md_content))]
             # 把上下文和图片路径暂存到一个列表当中，下一步再去遍历这个列表去走后面功能
             # 把当前图片的上下文和路径一起封装成字典，放到列表
-            image_with_context_list.append({
-                "image_name": image_name,
-                "image_path": str(image_dir_obj / image_name),
-                "pre_text": pre_text,
-                "post_text": post_text
-            })
+            image_with_context_list.append(
+                {
+                    "image_name": image_name,
+                    "image_path": str(image_dir_obj / image_name),
+                    "pre_text": pre_text,
+                    "post_text": post_text,
+                }
+            )
         return image_with_context_list
 
-    def get_md_content(self, state: ImportGraphState) -> tuple[Path, str]:
+    def get_md_content(self, state: ImportGraphState) -> tuple[str, Path]:
         # 对文件进行防御性判断并拿到文件内容
         md_path = state.get("md_path")
         if not md_path:
@@ -197,11 +268,8 @@ class NodeMDImg(NodeBase):
         return md_content, md_path_obj
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     node = NodeMDImg()
-    init_state = {
-        "md_path":r"E:\OUTPUT\万用表RS-12的使用\万用表RS-12的使用.md"
-    }
+    init_state = {"md_path": r"E:\OUTPUT\万用表RS-12的使用\万用表RS-12的使用.md"}
     result = node(init_state)
     logger.info(result)
-
