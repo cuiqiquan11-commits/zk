@@ -14,7 +14,7 @@ from atguigu.config.config import LLMConfig, MinioConfig
 from atguigu.import_process.base import NodeBase
 from atguigu.import_process.state import ImportGraphState
 from atguigu.tool.logger import logger
-from atguigu.tool.minio_utils import get_minio_client
+from atguigu.tool.minio_utils_tool import get_minio_client
 
 
 class NodeMDImg(NodeBase):
