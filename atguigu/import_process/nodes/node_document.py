@@ -27,6 +27,9 @@ class NodeDocument(NodeBase):
         with open(r"E:\OUTPUT\万用表RS-12的使用\split_chunks.json", "w", encoding="utf-8") as f:
             # json.dump(final_chunk_list, f, ensure_ascii=False, indent=4)
             f.write(json_format(final_chunk_list))
+        return {
+            "chunks": final_chunk_list
+        }
 
     def get_md_content(self, state: ImportGraphState):
         md_path = state.get("md_path")
