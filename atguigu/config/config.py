@@ -43,3 +43,8 @@ class MilvusConfig:
 class MongoConfig:
     mongo_url = os.getenv('MONGO_URL')
     mongo_db_name = os.getenv('MONGO_DB_NAME')
+
+
+class MCPConfig:
+    mcp_base_url = os.getenv('MCP_BASE_URL')
+    mcp_api_key = os.getenv('MCP_API_KEY')

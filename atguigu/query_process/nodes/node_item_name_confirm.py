@@ -11,7 +11,7 @@ from atguigu.tool.bgem3_embedding import get_bgem3_embedding
 from atguigu.tool.json_format import json_format
 from atguigu.tool.logger import logger
 from atguigu.tool.milvus_tool import get_reqs, hybrid_search
-from atguigu.tool.mongo_tool import  save_chat_message, get_recent_messages
+from atguigu.tool.mongo_tool import save_chat_message, get_recent_messages, update_item_names
 
 
 class NodeItemNameConfirm(NodeBase):
@@ -70,53 +70,93 @@ class NodeItemNameConfirm(NodeBase):
 
         # 3、拿模型识别的商品名，向量化从milvus的item_name表当中检索相似度高的商品名
 
-        embeddings = get_bgem3_embedding(item_names)
-        search_item_name_list = []
-        for idx,item_name in enumerate(item_names):
-            dense_data = embeddings.get("dense")[idx]
-            sparse_data = embeddings.get("sparse")[idx]
+        final_item_names = []
+        answer = "请重新提问"
 
-            reqs = get_reqs(
-                dense_data=[dense_data],
-                sparse_data=[sparse_data],
-                dense_anns_field="dense_vector",
-                sparse_anns_field="sparse_vector",
-            )
+        if item_names:
+            embeddings = get_bgem3_embedding(item_names)
+            search_item_name_list = []
+            for idx,item_name in enumerate(item_names):
+                dense_data = embeddings.get("dense")[idx]
+                sparse_data = embeddings.get("sparse")[idx]
 
-            res = hybrid_search(
-                collection_name=MilvusConfig.item_name_collection,
-                reqs=reqs,
-                output_fields=["file_title","item_name"],
-                ranker=(0.8,0.2)
-            )
+                reqs = get_reqs(
+                    dense_data=[dense_data],
+                    sparse_data=[sparse_data],
+                    dense_anns_field="dense_vector",
+                    sparse_anns_field="sparse_vector",
+                )
 
-            print(json_format(res))
+                res = hybrid_search(
+                    collection_name=MilvusConfig.item_name_collection,
+                    reqs=reqs,
+                    output_fields=["file_title","item_name"],
+                    ranker=(0.8,0.2)
+                )
 
-            if res:
-                for item in res[0]:
-                    search_item_name_list.append({
-                        "score":item.get("distance"),
-                        "search_item_name":item.get("entity").get("item_name"),
-                        "origin_item_name":item_name
-                    })
-        print(json_format(search_item_name_list))
+                print(json_format(res))
+
+                if res:
+                    for item in res[0]:
+                        search_item_name_list.append({
+                            "score":item.get("distance"),
+                            "search_item_name":item.get("entity").get("item_name"),
+                            "origin_item_name":item_name
+                        })
+            print(json_format(search_item_name_list))
 
         # 4、名称对齐 设置分数阈值，
         # 超过0.85代表就是确认的名字，
         # 0.85到0.6代表是可能的名字需要用户再次确认，
         # 0.6以下噪声不管需要用户重新提问
+        # 根据分组的商品名来决定确认的商品名列表和答案
+
+        confirm_item_names =[item.get("search_item_name")for item in search_item_name_list
+                             if item.get("score")>=0.75]
+
+        option_item_names = [item.get("search_item_name")for item in search_item_name_list
+                             if item.get("score") <0.75 and item.get("score") >=0.6]
+
+        if confirm_item_names:
+            final_item_names = confirm_item_names
+            answer=""
+
+        elif option_item_names:
+            final_item_names = []
+            answer = f"请确认您问的哪个商品{",".join(option_item_names)}"
+
+        else:
+            final_item_names = []
+            answer = "请重新提问"
+
 
         # 5、善后处理：处理历史记录 该保存保存，该修改修改
 
+        if answer:
+            message_id = save_chat_message(session_id, "assistant",answer)
 
-        return state
+        history_list = get_recent_messages(session_id)
+
+        ids = [item.get("_id") for item in history_list]
+        if ids:
+            update_item_names(ids,item_names=final_item_names,rewritten_query=rewritten_query)
+
+
+        return {
+            "message_id":message_id,
+            "answer":answer,
+            "item_names":final_item_names,
+            "rewritten_query":rewritten_query,
+            "history_list":get_recent_messages(session_id)
+        }
+
 
 if __name__ == '__main__':
     session_id = "test_001"
-    save_chat_message(session_id, "user", "咨询下万用表。")
-    save_chat_message(session_id, "assistant", "您好。请问是哪个型号")
-    save_chat_message(session_id, "user", "rs-12")
-    save_chat_message(session_id, "assistant", "具体有什么问题呢？")
+    # save_chat_message(session_id, "user", "咨询下万用表。")
+    # save_chat_message(session_id, "assistant", "您好。请问是哪个型号")
+    # save_chat_message(session_id, "user", "rs-12")
+    # save_chat_message(session_id, "assistant", "具体有什么问题呢？")
 
     init_state={
         "session_id": "test_001",

@@ -38,14 +38,14 @@ def get_reqs(
         data=dense_data,
         anns_field=dense_anns_field,
         limit=limit,
-        params=dense_params,
+        param=dense_params,
         expr=expr,
     )
     sparse_req =AnnSearchRequest(
         data=sparse_data,
         anns_field=sparse_anns_field,
         limit=limit,
-        params=sparse_params,
+        param=sparse_params,
         expr=expr,
     )
     return [dense_req, sparse_req]

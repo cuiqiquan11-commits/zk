@@ -1,5 +1,14 @@
+import asyncio
+import json
+import os
+from agents import Agent, Runner
+from agents.mcp import MCPServerStreamableHttp
+from agents.model_settings import ModelSettings
+
+from atguigu.config.config import MCPConfig
 from atguigu.query_process.base import NodeBase
 from atguigu.query_process.state import QueryGraphState
+from atguigu.tool.json_format import json_format
 from atguigu.tool.logger import logger
 
 class NodeWebSearchMcp(NodeBase):
@@ -11,14 +20,52 @@ class NodeWebSearchMcp(NodeBase):
     name: str = "node_web_search_mcp"
 
     def process(self, state: QueryGraphState):
-        """
-        节点逻辑
-        :param state: 工作流状态对象
-        :return: 更新后的状态对象
-        """
+        rewritten_query = state.get("rewritten_query")
+        result = asyncio.run(self.web_search_mcp(rewritten_query))
+        mcp_data = json.loads(result.content[0].text).get("pages")
+        # print(json_format(mcp_data))
+        chunks = [
+            {
+                "title":item.get("title"),
+                "content":item.get("snippet"),
+                "url":item.get("url"),
+                "source":"web"
+            }
+            for item in mcp_data
+        ]
+        return {
+            "web_search_docs":chunks
+        }
 
-        # TODO
-        logger.info(f"【{self.name}】节点逻辑")
+    async def web_search_mcp(self,query,limit=10) -> None:
+        token = MCPConfig.mcp_api_key
+        async with MCPServerStreamableHttp(
+                name="网络搜索工具",
+                params={
+                    "url": MCPConfig.mcp_base_url,
+                    "headers": {"Authorization": f"Bearer {token}"},
+                    "timeout": 10,
+                },
+                cache_tools_list=True,
+        ) as server:
 
-        # return state
-        return {"web_search_docs": []}
+            result = await server.call_tool(
+                tool_name = "bailian_web_search",
+                arguments={
+                    "query": query,
+                    "count": limit,
+                }
+            )
+            return result
+
+
+if __name__ == "__main__":
+
+    init_state = {
+        "rewritten_query": "关于RSPRORS-12数字万用表如何使用"
+    }
+
+    # 执行节点的业务调用
+    node_web_search_mcp = NodeWebSearchMcp()
+    result = node_web_search_mcp(init_state)
+    logger.info(json_format(result))
