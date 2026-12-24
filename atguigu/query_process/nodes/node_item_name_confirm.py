@@ -153,10 +153,10 @@ class NodeItemNameConfirm(NodeBase):
 
 if __name__ == '__main__':
     session_id = "test_001"
-    # save_chat_message(session_id, "user", "咨询下万用表。")
-    # save_chat_message(session_id, "assistant", "您好。请问是哪个型号")
-    # save_chat_message(session_id, "user", "rs-12")
-    # save_chat_message(session_id, "assistant", "具体有什么问题呢？")
+    save_chat_message(session_id, "user", "咨询下万用表。")
+    save_chat_message(session_id, "assistant", "您好。请问是哪个型号")
+    save_chat_message(session_id, "user", "rs-12")
+    save_chat_message(session_id, "assistant", "具体有什么问题呢？")
 
     init_state={
         "session_id": "test_001",

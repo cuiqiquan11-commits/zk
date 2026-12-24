@@ -48,3 +48,8 @@ class MongoConfig:
 class MCPConfig:
     mcp_base_url = os.getenv('MCP_BASE_URL')
     mcp_api_key = os.getenv('MCP_API_KEY')
+
+
+class RerankConfig:
+    rerank_api_key = os.getenv('RERANK_API_KEY')
+    rerank_work_space = os.getenv('RERANK_WORK_SPACE')

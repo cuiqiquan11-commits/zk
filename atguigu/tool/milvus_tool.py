@@ -24,7 +24,7 @@ def get_reqs(
         limit=10,
         dense_params=None,
         sparse_params=None,
-        expr=None,
+        expr=None,#过滤条件
 ):
     if dense_params is None:
         dense_params = {

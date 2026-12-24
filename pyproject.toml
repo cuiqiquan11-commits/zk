@@ -26,6 +26,7 @@ dependencies = [
     "pymilvus[model]>=3.0.5",
     "modelscope>=1.40.3",
     "openai-agents>=0.29.0",
+    "dashscope>=2.1.7",
 ]
 
 [project.scripts]
