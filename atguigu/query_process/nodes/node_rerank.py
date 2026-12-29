@@ -57,7 +57,7 @@ class NodeRerank(NodeBase):
         rerank_chunks = sorted(merged_chunks,key=lambda x:x["score"], reverse=True)
         # print(json_format(rerank_chunks),len(rerank_chunks))
         #设置硬上限,并找断崖点,topk,阈值都是自己决定的
-        RERANK_MAX_TOPK:int = 20
+        RERANK_MAX_TOPK:int = 10
 
         #断崖阈值(相对)就是对于当前分数减少的百分比
         RERANK_GAP_RATIO:float = 0.20

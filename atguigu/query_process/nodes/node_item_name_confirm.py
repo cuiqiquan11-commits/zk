@@ -72,10 +72,10 @@ class NodeItemNameConfirm(NodeBase):
 
         final_item_names = []
         answer = "请重新提问"
+        search_item_name_list = []
 
         if item_names:
             embeddings = get_bgem3_embedding(item_names)
-            search_item_name_list = []
             for idx,item_name in enumerate(item_names):
                 dense_data = embeddings.get("dense")[idx]
                 sparse_data = embeddings.get("sparse")[idx]
