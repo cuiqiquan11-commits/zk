@@ -44,7 +44,7 @@ class NodeWebSearchMcp(NodeBase):
                 params={
                     "url": MCPConfig.mcp_base_url,
                     "headers": {"Authorization": f"Bearer {token}"},
-                    "timeout": 10,
+                    "timeout": 30,
                 },
                 cache_tools_list=True,
         ) as server:

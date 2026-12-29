@@ -46,7 +46,7 @@ class NodeItemNameConfirm(NodeBase):
             history_str = f"{role}:{text}\n"
             history_context += history_str
 
-        print(history_context)
+        # print(history_context)
 
         llm = init_chat_model(
             model=LLMConfig.llm_default_model,
@@ -103,7 +103,7 @@ class NodeItemNameConfirm(NodeBase):
                             "search_item_name":item.get("entity").get("item_name"),
                             "origin_item_name":item_name
                         })
-            print(json_format(search_item_name_list))
+            # print(json_format(search_item_name_list))
 
         # 4、名称对齐 设置分数阈值，
         # 超过0.85代表就是确认的名字，
@@ -147,7 +147,7 @@ class NodeItemNameConfirm(NodeBase):
             "answer":answer,
             "item_names":final_item_names,
             "rewritten_query":rewritten_query,
-            "history_list":get_recent_messages(session_id)
+            "history":get_recent_messages(session_id)
         }
 
 

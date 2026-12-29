@@ -28,8 +28,8 @@ class NodeItemNameRecognition(NodeBase):
         for chunk in chunks:
             chunk["item_name"] = item_name
 
-        with open(r"E:\OUTPUT\万用表RS-12的使用\item_name_chunks.json", "w", encoding="utf-8") as f:
-            json.dump(chunks, f, ensure_ascii=False, indent=4)
+        # with open(r"E:\OUTPUT\万用表RS-12的使用\item_name_chunks.json", "w", encoding="utf-8") as f:
+        #     json.dump(chunks, f, ensure_ascii=False, indent=4)
 
         return {
             "chunks": chunks,

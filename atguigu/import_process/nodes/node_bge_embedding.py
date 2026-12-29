@@ -25,8 +25,8 @@ class NodeBgeEmbedding(NodeBase):
                 chunk["dense_vector"]=embeddings.get("dense")[idx]
                 chunk["sparse_vector"]=embeddings.get("sparse")[idx]
 
-        with open(r"E:\OUTPUT\万用表RS-12的使用\embedding_chunks.json","w", encoding="utf-8") as f:
-            json.dump(chunks, f, ensure_ascii=False, indent=4)
+        # with open(r"E:\OUTPUT\万用表RS-12的使用\embedding_chunks.json","w", encoding="utf-8") as f:
+        #     json.dump(chunks, f, ensure_ascii=False, indent=4)
         return {
             "chunks": chunks,
         }

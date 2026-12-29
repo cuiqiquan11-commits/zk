@@ -1,28 +1,37 @@
-from abc import ABC, abstractmethod
+import time
+from abc import ABC,abstractmethod
 
-from atguigu.import_process.state import ImportGraphState
 from atguigu.tool.logger import logger
+from atguigu.tool.task_utils import add_running_task, add_done_task, add_node_duration
+
 
 class NodeBase(ABC):
-
-    name:str = "node_base"
-
+    name = "node_base"
     def __init__(self):
+        if self.name == "node_base": #代表节点没有配置名字
+            logger.error(f"{self.__class__.__name__}类没有配置名称，必须配置")
+            raise Exception(f"{self.__class__.__name__}类没有配置名称，必须配置")
 
-        if self.name=="node_base":
-            raise ValueError(f"子类{self.__class__.__name__}")
-
-    def __call__(self,state:ImportGraphState):
+    def __call__(self, state):
+        task_id = state.get("task_id")
         try:
-            logger.info(f"---{self.name}开始---")
-            result=self.process(state)
-            logger.info(f"---{self.name}完成了---")
+            start_time = time.time()
+            logger.info(f"节点{self.name}开始执行")
+            add_running_task(task_id,self.name) #更新节点状态为正在运行（所有节点）
+            result = self.process(state)
+            add_done_task(task_id,self.name) #更新节点状态为执行结束（所有节点）
+            logger.info(f"节点{self.name}执行结束")
+            end_time = time.time()
+            add_node_duration(task_id,self.name,end_time-start_time)  #更新节点运行的时间
             return result
-
         except Exception as e:
-            logger.error(f"{self.name}执行失败:{e}")
-            raise
+            logger.error(e)
+            raise e
 
     @abstractmethod
-    def process(selfself,state:ImportGraphState):
+    def process(self, state):
         pass
+
+
+
+

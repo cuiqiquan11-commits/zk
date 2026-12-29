@@ -75,7 +75,7 @@ class NodeSearchEmbeddingHyde(NodeBase):
             for item in res[0]  # 第 1 条查询向量命中的所有文档（limit 条）
         ]
         return {
-            "embedding_chunks": chunks,
+            "hyde_embedding_chunks": chunks,
         }
 
 

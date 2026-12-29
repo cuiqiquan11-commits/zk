@@ -24,9 +24,9 @@ class NodeDocument(NodeBase):
 
         #我们现在需要把切好的chunk，先保存起来，下一个节点在单元测试使用的时候可以获取到
         #我们可以存储到json文件当中
-        with open(r"E:\OUTPUT\万用表RS-12的使用\split_chunks.json", "w", encoding="utf-8") as f:
-            # json.dump(final_chunk_list, f, ensure_ascii=False, indent=4)
-            f.write(json_format(final_chunk_list))
+        # with open(r"E:\OUTPUT\万用表RS-12的使用\split_chunks.json", "w", encoding="utf-8") as f:
+        #     # json.dump(final_chunk_list, f, ensure_ascii=False, indent=4)
+        #     f.write(json_format(final_chunk_list))
         return {
             "chunks": final_chunk_list
         }

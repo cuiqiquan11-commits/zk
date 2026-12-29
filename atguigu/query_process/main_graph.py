@@ -57,9 +57,17 @@ class QueryMainGraphRunner:
         return cls().run(state)
 
 if __name__ == '__main__':
+    import uuid
+    from atguigu.tool.task_utils import get_q
+
+    task_id = str(uuid.uuid4())
+    get_q(task_id)  # 如果节点内部会往 SSE 队列推送进度，提前初始化避免找不到队列
+
     runner = QueryMainGraphRunner()
     init_state = {
-        # "answer": "haha",
+        "session_id": "test_001",
+        "original_query": "如何使用万用表测量电压？",
+        "task_id": task_id,
     }
     result = runner.run(init_state)
     logger.info(json_format(result))
